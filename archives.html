@@ -107,6 +107,7 @@
     <h2><span class="n">3</span>Script</h2>
     <textarea id="script" spellcheck="true" style="min-height:300px"></textarea>
     <p class="hint">Format : <b>TITRE:</b> · <b>HOOK:</b> · <b>SOURCE:</b> · une ligne par extrait <b>[n] mm:ss-mm:ss | phrase</b> · <b>SUITE:</b> · <b>QUESTION:</b> · <b>MOT:</b> (mot russe de l'écran de fin, ex. « MOT: раке́та | rakiéta — la fusée »). Le HOOK peut avoir son propre extrait : « HOOK: [3] 00:11.6-00:18.5 | texte ». Lignes commençant par # = commentaires.</p>
+    <div class="btns" style="margin-top:6px"><button id="btnExample" class="small" type="button">Recharger le script d'exemple « Crise de Cuba — Partie 1 »</button></div>
     <div id="scriptInfo" class="lines-info"></div>
   </section>
 
@@ -802,7 +803,16 @@ const UI = {
     // vidéos
     $('btnAddVid').addEventListener('click', () => $('vidFile').click());
     $('vidFile').addEventListener('change', async e => { const files = [...e.target.files]; e.target.value = ''; if (files.length) await this.addVideos(files); });
-    $('btnAddU2').addEventListener('click', () => this.addExampleClip('exemples/u2-usaf-1962-cc0.mp4', 'u2-usaf-1962-cc0.mp4'));
+    $('btnAddU2').addEventListener('click', () => {
+      if (Sources.list.length !== 2) return this.status('mainStatus', Sources.list.length < 2
+        ? `Importe d'abord les deux films depuis Fichiers : [1] The Cuban Crisis, puis [2] The Red Threat. Ensuite seulement, ajoute l'extrait U-2 : il deviendra [3].`
+        : `Il y a déjà ${Sources.list.length} vidéos. Touche « Tout retirer », importe [1] The Cuban Crisis et [2] The Red Threat, puis ajoute l'extrait U-2.`, 'warn');
+      this.addExampleClip('exemples/u2-usaf-1962-cc0.mp4', 'u2-usaf-1962-cc0.mp4');
+    });
+    $('btnExample').addEventListener('click', () => {
+      if (!confirm('Remplacer le script actuel par l\'exemple « Crise de Cuba — Partie 1 » ?')) return;
+      $('script').value = ArchiveScript.EXAMPLE; $('script').dispatchEvent(new Event('input'));
+    });
     $('btnClearVid').addEventListener('click', () => { this.stopPlay(); Sources.clear(); this.renderSources(); this.invalidate(); this.refreshScene(); });
     // script et réglages
     let deb; const live = () => { clearTimeout(deb); deb = setTimeout(() => { this.saveState(); this.invalidateIfNeeded(); this.refreshScene(); this.renderNarr(); }, 300); };
@@ -987,7 +997,7 @@ const UI = {
       const s = Sources.list[l.src - 1];
       if (!s) errs.push(`Ligne ${l.lineNo} : la vidéo [${l.src}] n'est pas importée.`);
       else if (s.info && !s.info.ok) errs.push(`Ligne ${l.lineNo} : la vidéo [${l.src}] est illisible.`);
-      else if (s.info && l.start >= s.info.dur) errs.push(`Ligne ${l.lineNo} : ${fmtTime(l.start)} dépasse la durée de la vidéo [${l.src}] (${fmtTime(s.info.dur)}).`);
+      else if (s.info && l.start >= s.info.dur) errs.push(`Ligne ${l.lineNo} : ${fmtTime(l.start)} dépasse la durée de la vidéo [${l.src}] « ${s.name} » (${fmtTime(s.info.dur)}). Vérifie l'ordre d'import des vidéos.`);
     });
     return errs;
   },
