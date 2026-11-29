@@ -60,3 +60,4 @@ video#result{width:100%;max-width:380px;display:none;margin:12px auto 0;border-r
 #qc figcaption{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.3}
 .foot{color:var(--muted);font-size:12px;text-align:center;margin-top:8px}
 a.modelink{display:inline-block;margin-top:6px;color:var(--accent);font-weight:600;text-decoration:none;border-bottom:1px solid currentColor}
+a.btn{font:inherit;font-weight:600;font-size:14px;border-radius:10px;min-height:40px;padding:8px 12px;background:#fff;color:var(--text);border:1px solid var(--line);text-decoration:none;display:inline-flex;align-items:center}

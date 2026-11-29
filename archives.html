@@ -9,7 +9,7 @@
   Mode Archives. Sécurité : la page ne peut envoyer des données QU'À Azure Speech (connect-src).
   Les vidéos et enregistrements restent sur l'iPad. La clé API n'est jamais écrite dans ce fichier.
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' blob: data:; media-src 'self' blob: data: mediastream:; connect-src https://*.tts.speech.microsoft.com wss://*.tts.speech.microsoft.com https://cdn.jsdelivr.net blob: data:; worker-src blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' blob: data:; media-src 'self' blob: data: mediastream:; connect-src 'self' https://*.tts.speech.microsoft.com wss://*.tts.speech.microsoft.com https://cdn.jsdelivr.net blob: data:; worker-src blob:">
 <title>Studio Archives</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -88,6 +88,18 @@
     <ul id="srcList" class="src-list"></ul>
     <p class="hint">Dans le script, [1] = 1re vidéo importée, [2] = 2e, etc. Les vidéos ne sont pas chargées en mémoire : la page lit seulement les passages utiles. Format conseillé : MP4 (H.264). Sur archive.org, choisis la version « MPEG4 » ou « h.264 ».</p>
     <p class="hint" id="expectedVids"></p>
+    <details><summary>Vidéos de l'exemple « Crise de Cuba — Partie 1 »</summary>
+      <p class="hint">Importe-les dans cet ordre : [1] puis [2] (depuis Fichiers), puis [3] avec le bouton ci-dessous.</p>
+      <ol class="hint" style="padding-left:20px">
+        <li><a href="https://archive.org/download/1962-10-25_The_Cuban_Crisis/1962-10-25_The_Cuban_Crisis.mp4" target="_blank" rel="noopener">The Cuban Crisis (1962), 33 Mo</a> — archive.org</li>
+        <li><a href="https://archive.org/download/1962-10-22_The_Red_Threat/1962-10-22_The_Red_Threat.mp4" target="_blank" rel="noopener">The Red Threat (1962), 17 Mo</a> — archive.org</li>
+        <li>Décollage du U-2 + photos annotées (US Air Force, CC0), 3,5 Mo — hébergé sur ton site :</li>
+      </ol>
+      <div class="btns" style="margin-top:4px">
+        <button id="btnAddU2" class="small">Ajouter l'extrait U-2 directement</button>
+        <a class="small btn" id="dlU2" href="exemples/u2-usaf-1962-cc0.mp4" download="u2-usaf-1962-cc0.mp4" style="display:inline-flex;align-items:center;text-decoration:none;color:inherit">Le télécharger dans Fichiers</a>
+      </div>
+    </details>
   </section>
 
   <!-- 3. Script -->
@@ -790,6 +802,7 @@ const UI = {
     // vidéos
     $('btnAddVid').addEventListener('click', () => $('vidFile').click());
     $('vidFile').addEventListener('change', async e => { const files = [...e.target.files]; e.target.value = ''; if (files.length) await this.addVideos(files); });
+    $('btnAddU2').addEventListener('click', () => this.addExampleClip('exemples/u2-usaf-1962-cc0.mp4', 'u2-usaf-1962-cc0.mp4'));
     $('btnClearVid').addEventListener('click', () => { this.stopPlay(); Sources.clear(); this.renderSources(); this.invalidate(); this.refreshScene(); });
     // script et réglages
     let deb; const live = () => { clearTimeout(deb); deb = setTimeout(() => { this.saveState(); this.invalidateIfNeeded(); this.refreshScene(); this.renderNarr(); }, 300); };
@@ -883,6 +896,16 @@ const UI = {
     const bad = Sources.list.filter(s => s.info && !s.info.ok).length;
     this.status('mainStatus', bad ? `⚠ ${bad} vidéo(s) illisible(s) : voir la liste.` : `✓ ${Sources.list.length} vidéo(s) prête(s).`, bad ? 'warn' : 'ok');
     this.saveState();
+  },
+  // Ajoute une vidéo hébergée sur le site (même adresse), sans passer par l'app Fichiers.
+  async addExampleClip(url, name) {
+    try {
+      this.status('mainStatus', `Téléchargement de ${name}…`);
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) throw new UserError(`Fichier introuvable sur le site (${res.status}). Recharge la page dans une minute.`);
+      const blob = await res.blob();
+      await this.addVideos([new File([blob], name, { type: 'video/mp4' })]);
+    } catch (e) { this.status('mainStatus', e.code === undefined && !(e instanceof UserError) ? 'Téléchargement impossible : vérifie ta connexion.' : e.message, 'err'); }
   },
   renderSources() {
     const ul = this.el('srcList');
