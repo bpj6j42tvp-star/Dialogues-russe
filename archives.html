@@ -94,7 +94,7 @@
   <section class="card">
     <h2><span class="n">3</span>Script</h2>
     <textarea id="script" spellcheck="true" style="min-height:300px"></textarea>
-    <p class="hint">Format : <b>TITRE:</b> · <b>HOOK:</b> · <b>SOURCE:</b> · une ligne par extrait <b>[n] mm:ss-mm:ss | phrase</b> · <b>SUITE:</b> · <b>QUESTION:</b>. Lignes commençant par # = commentaires.</p>
+    <p class="hint">Format : <b>TITRE:</b> · <b>HOOK:</b> · <b>SOURCE:</b> · une ligne par extrait <b>[n] mm:ss-mm:ss | phrase</b> · <b>SUITE:</b> · <b>QUESTION:</b> · <b>MOT:</b> (mot russe de l'écran de fin, ex. « MOT: раке́та | rakiéta — la fusée »). Le HOOK peut avoir son propre extrait : « HOOK: [3] 00:11.6-00:18.5 | texte ». Lignes commençant par # = commentaires.</p>
     <div id="scriptInfo" class="lines-info"></div>
   </section>
 
@@ -128,6 +128,7 @@
     <div class="row3">
       <div><label for="framing">Cadrage</label><select id="framing">
         <option value="blur">Archive entière + fond flou</option>
+        <option value="solid">Archive entière + fond uni sombre</option>
         <option value="zoom">Recadrage zoomé (plein écran)</option>
       </select></div>
       <div><label for="subMode">Sous-titres</label><select id="subMode">
@@ -143,7 +144,7 @@
     <div class="range"><input id="volFull" type="range" min="0" max="100" step="5" value="70"><output id="volFullOut">70 %</output></div>
     <label for="volDuck">Son de l'archive pendant la narration (0 = coupé)</label>
     <div class="range"><input id="volDuck" type="range" min="0" max="60" step="5" value="15"><output id="volDuckOut">15 %</output></div>
-    <label for="endMention">Mention de l'écran de fin</label><input id="endMention" type="text" value="La suite sur mon profil">
+    <label for="endMention">Mention de l'écran de fin</label><input id="endMention" type="text" value="Partie 2 cette semaine">
   </section>
 </main>
 
@@ -193,14 +194,14 @@ const escHtml = s => String(s).replace(/[<&>"]/g, c => ({ '<': '&lt;', '&': '&am
 
 /* ---------- Script ---------- */
 const ArchiveScript = {
-  // Exemple réel : deux actualités Universal Newsreel d'octobre 1962 (domaine public, Internet Archive), voir README.
+  // Exemple réel : Universal Newsreel d'octobre 1962 [1][2] + extrait CC0 de l'US Air Force [3] (exemples/), voir exemples/SOURCES.md.
   EXAMPLE:
 `TITRE: Crise de Cuba — Partie 1
-HOOK: Le 14 octobre 1962, un avion espion photographie l'impossible.
-SOURCE: Universal Newsreel, octobre 1962 (Internet Archive) — domaine public
-# [1] = cuba-1962-10-25.mp4 (« The Cuban Crisis ») · [2] = blocus-1962-10-22.mp4 (« The Red Threat »)
+HOOK: [3] 00:11.6-00:18.5 | Le 14 octobre 1962, un avion espion photographie l'impossible.
+SOURCE: Universal Newsreel et US Air Force, 1962 (Internet Archive) — domaine public
+# [1] = cuba-1962-10-25.mp4 · [2] = blocus-1962-10-22.mp4 · [3] = u2-usaf-1962-cc0.mp4
 [1] 02:10-02:29 | Les États-Unis équipent leurs avions de reconnaissance de caméras géantes.
-[1] 02:30-02:37 | Ce jour-là, un U-2 piloté par le major Richard Heyser survole l'ouest de Cuba.
+[3] 00:00-00:07.8 | Ce jour-là, un U-2 piloté par le major Richard Heyser survole l'ouest de Cuba.
 [1] 02:38-02:50 | Sur ses photos, les analystes découvrent des rampes de missiles soviétiques en construction.
 [1] 02:50-03:08 | Ces missiles peuvent atteindre une grande partie du territoire américain.
 [2] 00:45-00:53 | Le 18 octobre, Kennedy reçoit le ministre soviétique Andreï Gromyko. Il ne lui dit rien de ce qu'il sait.
@@ -210,28 +211,44 @@ SOURCE: Universal Newsreel, octobre 1962 (Internet Archive) — domaine public
 [1] 01:45-01:58 | Dans la rue, la foule répond : « Qu'ils viennent quand ils veulent ! »
 [1] 04:05-04:35 | Le 25 octobre, à l'ONU, l'ambassadeur américain Adlai Stevenson montre les photos au monde entier.
 SUITE: Partie 2 : Khrouchtchev répond.
-QUESTION: Toi, à la place de Kennedy, t'aurais bombardé les rampes ?`,
+QUESTION: Toi, à la place de Kennedy, t'aurais bombardé les rampes ?
+MOT: раке́та | rakiéta — la fusée`,
   // « 00:12 », « 1:05 », « 1:02:03 », « 75 », « 00:12.5 »
   time(s) {
     const p = s.trim().replace(',', '.').split(':').map(Number);
     if (!p.length || p.some(x => !isFinite(x) || x < 0)) return NaN;
     return p.reduce((a, x) => a * 60 + x, 0);
   },
+  // « [1] 00:12-00:20 | phrase » → { src, start, end, text, lineNo }
+  clip(s, i, errors) {
+    const m = s.match(/^\[\s*(\d+)\s*\]\s*([\d:.,]+)\s*[-–—]\s*([\d:.,]+)\s*\|\s*(.+)$/);
+    if (!m) { errors.push(`Ligne ${i + 1} : format attendu « [1] 00:12-00:20 | phrase ».`); return null; }
+    const a = this.time(m[2]), b = this.time(m[3]);
+    if (!isFinite(a) || !isFinite(b)) { errors.push(`Ligne ${i + 1} : temps illisible (« ${m[2]} » ou « ${m[3]} »).`); return null; }
+    if (b <= a) { errors.push(`Ligne ${i + 1} : la fin (${m[3]}) doit être après le début (${m[2]}).`); return null; }
+    return { src: +m[1], start: a, end: b, text: this.nbsp(m[4].trim()), lineNo: i + 1 };
+  },
   // typographie française : « ? ! : ; » et guillemets ne restent jamais seuls en début de ligne
   nbsp(t) { return t.replace(/ +([?!:;»])/g, '\u00A0$1').replace(/« +/g, '«\u00A0'); },
   parse(src) {
-    const out = { title: '', hook: '', source: '', suite: '', question: '', lines: [], errors: [], warnings: [] };
+    const out = { title: '', hook: '', hookClip: null, source: '', suite: '', question: '', word: null, lines: [], errors: [], warnings: [] };
     const keys = { TITRE: 'title', HOOK: 'hook', SOURCE: 'source', SUITE: 'suite', QUESTION: 'question' };
     (src || '').split(/\r?\n/).forEach((raw, i) => {
       const s = raw.trim(); if (!s || s.startsWith('#')) return;
+      // MOT: раке́та | rakiéta — la fusée  (mot russe de l'écran de fin, accent aigu = voyelle en rouge)
+      const w = s.match(/^MOT\s*:\s*([^|]+?)\s*(?:\|\s*(.+))?$/i);
+      if (w) { out.word = { rich: Stress.parse(w[1]), gloss: (w[2] || '').trim() }; return; }
       const k = s.match(/^(TITRE|HOOK|SOURCE|SUITE|QUESTION)\s*:\s*(.*)$/i);
-      if (k) { out[keys[k[1].toUpperCase()]] = this.nbsp(k[2].trim()); return; }
-      const m = s.match(/^\[\s*(\d+)\s*\]\s*([\d:.,]+)\s*[-–—]\s*([\d:.,]+)\s*\|\s*(.+)$/);
-      if (!m) { out.errors.push(`Ligne ${i + 1} : format attendu « [1] 00:12-00:20 | phrase ».`); return; }
-      const a = this.time(m[2]), b = this.time(m[3]);
-      if (!isFinite(a) || !isFinite(b)) { out.errors.push(`Ligne ${i + 1} : temps illisible (« ${m[2]} » ou « ${m[3]} »).`); return; }
-      if (b <= a) { out.errors.push(`Ligne ${i + 1} : la fin (${m[3]}) doit être après le début (${m[2]}).`); return; }
-      out.lines.push({ src: +m[1], start: a, end: b, text: this.nbsp(m[4].trim()), lineNo: i + 1 });
+      if (k) {
+        const key = keys[k[1].toUpperCase()];
+        if (key === 'hook' && /^\[/.test(k[2].trim())) {   // HOOK: [3] 00:11.6-00:18.5 | texte  → l'accroche a son propre extrait
+          const c = this.clip(k[2].trim(), i, out.errors); if (!c) return;
+          out.hookClip = c; out.hook = c.text; return;
+        }
+        out[key] = this.nbsp(k[2].trim()); return;
+      }
+      const c = this.clip(s, i, out.errors);
+      if (c) out.lines.push(c);
     });
     if (!out.lines.length) out.errors.push('Aucune ligne d\'extrait : ajoute au moins « [1] 00:12-00:20 | phrase ».');
     if (!out.hook) out.warnings.push('Pas de HOOK : la vidéo commencera directement par la narration.');
@@ -418,16 +435,23 @@ const ArchiveTimeline = {
     const narr = [];
     if (hookVoice) narr.push({ ...hookVoice, start: this.PRE, end: this.PRE + hookVoice.dur, text: script.hook, kind: 'hook' });
     let t = 0;
-    const segs = script.lines.map((ln, li) => {
+    const segs = [];
+    if (script.hookClip && hookDur > 0) {   // accroche sur son propre extrait (ex. photo de reconnaissance)
+      const hc = script.hookClip, L = hc.end - hc.start, speed = hookDur <= L ? 1 : Math.max(this.MIN_SPEED, L / hookDur);
+      segs.push({ index: -1, kind: 'hook', src: hc.src - 1, srcStart: hc.start, srcEnd: hc.end, outStart: 0, outEnd: hookDur, speed,
+        playDur: Math.min(hookDur, L / speed), text: script.hook, groups: [] });
+      t = hookDur;
+    }
+    script.lines.forEach((ln, li) => {
       const vi = items.findIndex(it => it.kind === 'line' && it.line === li), voice = v[vi];
-      const lead = li === 0 ? hookDur : 0, vStart = t + lead + this.PRE;
+      const lead = li === 0 && !script.hookClip ? hookDur : 0, vStart = t + lead + this.PRE;
       const D = lead + this.PRE + voice.dur + this.POST, L = ln.end - ln.start;
       const speed = D <= L ? 1 : Math.max(this.MIN_SPEED, L / D);
       const seg = { index: li, src: ln.src - 1, srcStart: ln.start, srcEnd: ln.end, outStart: t, outEnd: t + D, speed,
         playDur: Math.min(D, L / speed), text: ln.text, groups: Subtitles.groups(ln.text, vStart, voice.dur, settings.subMode) };
       narr.push({ ...voice, start: vStart, end: vStart + voice.dur, text: ln.text, kind: 'line', seg: li });
       t += D;
-      return seg;
+      segs.push(seg);
     });
     const endStart = t, endVoice = ie >= 0 ? v[ie] : null;
     if (endVoice) narr.push({ ...endVoice, start: endStart + this.END_PRE, end: endStart + this.END_PRE + endVoice.dur, text: items[ie].text, kind: 'end' });
@@ -449,8 +473,8 @@ const ArchiveTimeline = {
     tl.describe = tt => {
       if (tt < hookDur) return { label: 'Accroche (HOOK)', text: script.hook };
       if (tt >= endStart) return { label: 'Écran de fin', text: script.suite };
-      const k = tl.segAt(tt), s = segs[k];
-      return s ? { label: `Extrait ${k + 1}/${segs.length} — vidéo [${s.src + 1}] à ${fmtTime(tl.srcTime(s, tt))}`, text: (tl.groupAt(tt) || {}).text } : { label: '—' };
+      const k = tl.segAt(tt), s = segs[k], nLines = segs.filter(x => x.index >= 0).length;
+      return s ? { label: `Extrait ${s.index + 1}/${nLines} — vidéo [${s.src + 1}] à ${fmtTime(tl.srcTime(s, tt))}`, text: (tl.groupAt(tt) || {}).text } : { label: '—' };
     };
     tl.qcPoints = [['0,0 s', 0], ['milieu', total / 2], ['fin − 1 s', total - 1]];
     // pour le .srt et le MP3 (format commun)
@@ -519,10 +543,29 @@ const ArchiveAudio = {
 };
 
 /* ---------- Rendu 1080×1920 ---------- */
+// Flou en boîte séparable (rayon r) sur une image RGBA ; 3 passes ≈ flou gaussien.
+function boxBlur(d, w, h, r) {
+  const tmp = new Float32Array(w * h * 4), n = 2 * r + 1;
+  for (let y = 0; y < h; y++) for (let c = 0; c < 4; c++) {        // horizontal → tmp
+    let acc = 0; for (let x = -r; x <= r; x++) acc += d[(y * w + Math.min(w - 1, Math.max(0, x))) * 4 + c];
+    for (let x = 0; x < w; x++) {
+      tmp[(y * w + x) * 4 + c] = acc / n;
+      acc += d[(y * w + Math.min(w - 1, x + r + 1)) * 4 + c] - d[(y * w + Math.max(0, x - r)) * 4 + c];
+    }
+  }
+  for (let x = 0; x < w; x++) for (let c = 0; c < 4; c++) {        // vertical → d
+    let acc = 0; for (let y = -r; y <= r; y++) acc += tmp[(Math.min(h - 1, Math.max(0, y)) * w + x) * 4 + c];
+    for (let y = 0; y < h; y++) {
+      d[(y * w + x) * 4 + c] = acc / n;
+      acc += tmp[(Math.min(h - 1, y + r + 1) * w + x) * 4 + c] - tmp[(Math.max(0, y - r) * w + x) * 4 + c];
+    }
+  }
+}
 class ArchiveRenderer extends VideoRenderer {
   constructor(canvas) {
     super(canvas);
-    this.small = document.createElement('canvas'); this.small.width = 54; this.small.height = 96;
+    this.small = document.createElement('canvas'); this.small.width = 108; this.small.height = 192;
+    this.smallCtx = this.small.getContext('2d', { willReadFrequently: true });
     this.last = document.createElement('canvas'); this.last.width = 4; this.last.height = 4; this.lastOk = false;
     this.noise = [0, 1, 2].map(() => {
       const n = document.createElement('canvas'); n.width = n.height = 256;
@@ -565,13 +608,20 @@ class ArchiveRenderer extends VideoRenderer {
       g.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
       return;
     }
-    // fond flou : image réduite à 54×96 puis agrandie (flou fiable sur tous les Safari)
-    const sm = this.small.getContext('2d'), r0 = Math.max(54 / iw, 96 / ih);
-    sm.imageSmoothingEnabled = true; sm.imageSmoothingQuality = 'high';
-    sm.drawImage(img, (54 - iw * r0) / 2, (96 - ih * r0) / 2, iw * r0, ih * r0);
-    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-    g.drawImage(this.small, 0, 0, W, H);
-    g.fillStyle = 'rgba(0,0,0,0.42)'; g.fillRect(0, 0, W, H);
+    if (st.framing === 'solid') { g.fillStyle = C.text; g.fillRect(0, 0, W, H); }   // fond uni #1C1A18
+    else {
+      // fond flou gaussien : image réduite à 108×192, 3 passes de flou en boîte (≈ gaussien),
+      // puis agrandie en douceur et assombrie. Même rendu sur tous les navigateurs.
+      const sm = this.smallCtx, r0 = Math.max(108 / iw, 192 / ih);
+      sm.imageSmoothingEnabled = true; sm.imageSmoothingQuality = 'high';
+      sm.drawImage(img, (108 - iw * r0) / 2, (192 - ih * r0) / 2, iw * r0, ih * r0);
+      const id = sm.getImageData(0, 0, 108, 192);
+      for (let pass = 0; pass < 3; pass++) boxBlur(id.data, 108, 192, 4);
+      sm.putImageData(id, 0, 0);
+      g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+      g.drawImage(this.small, 0, 0, W, H);
+      g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(0, 0, W, H);
+    }
     // archive entière, en largeur, un peu au-dessus du centre (place pour les sous-titres dessous)
     let w = W, h = ih * W / iw;
     if (h > 1180) { h = 1180; w = iw * h / ih; }
@@ -636,7 +686,7 @@ class ArchiveRenderer extends VideoRenderer {
     if (sc.title) this.mono(sc.title, L, SAFE.top + 26, { color: C.accent });
     this.rule(L, R, SAFE.top + 60);
     const blocks = [];
-    let y = 600;
+    let y = sc.word ? 520 : 600;
     this.mono('À suivre', W / 2, y, { align: 'center', color: C.muted, size: 30 });
     y += 40;
     if (this.suite) {
@@ -644,12 +694,20 @@ class ArchiveRenderer extends VideoRenderer {
       this.suite.lines.forEach((l, i) => g.fillText(l, W / 2, y + lh * (i + 1) - lh * 0.22)); y += this.suite.lines.length * lh;
     }
     y += 70;
-    if (st.endMention) this.mono(st.endMention + ' →', W / 2, y, { align: 'center', color: C.accent, size: 34 });
+    if (st.endMention) this.mono(st.endMention, W / 2, y, { align: 'center', color: C.accent, size: 34 });
     y += 60; this.rule(W / 2 - 40, W / 2 + 40, y, C.accent, 4); y += 40;
     if (this.question) {
       const k = ease((t - 0.3) / 0.3), lh = this.question.size * 1.25;
       g.globalAlpha = k; g.font = `500 ${this.question.size}px ${F_SERIF}`; g.fillStyle = C.text; g.textAlign = 'center';
       this.question.lines.forEach((l, i) => g.fillText(l, W / 2, y + lh * (i + 1) - lh * 0.22)); g.globalAlpha = 1;
+      y += this.question.lines.length * lh;
+    }
+    if (sc.word) {   // petit mot russe : voyelle accentuée en rouge, puis transcription et sens en IBM Plex Mono
+      const k = ease((t - 0.6) / 0.3); g.globalAlpha = k;
+      y += 110; g.font = `800 84px ${F_DISPLAY}`;
+      this.drawRich({ s: sc.word.rich.text, start: 0 }, sc.word.rich.marks, W / 2, y, C.text, 'center');
+      if (sc.word.gloss) this.mono(sc.word.gloss, W / 2, y + 62, { align: 'center', color: C.muted, size: 30, upper: false, spacing: 1 });
+      g.globalAlpha = 1;
     }
     this.rule(L, R, H - SAFE.bottom - 60);
     if (st.handle) this.mono(st.handle, L, H - SAFE.bottom - 4, { color: C.muted });
@@ -714,6 +772,7 @@ const UI = {
     this.renderer = new ArchiveRenderer($('stage'));
     const cur = Store.get('archives.current', null);
     if (cur) this.applyState(cur); else $('script').value = ArchiveScript.EXAMPLE;
+    if (/^la suite sur mon profil$/i.test($('endMention').value.trim())) $('endMention').value = 'Partie 2 cette semaine';
     $('handle').value = brandName($('handle').value);
     // clé Azure (mêmes réglages que la page des dialogues)
     $('azRegion').value = Store.get('region', '');
@@ -901,7 +960,7 @@ const UI = {
   invalidateIfNeeded() { if (this.project && this.project.sig !== this.sig()) this.invalidate(); },
   validate(sc) {
     const errs = [...sc.errors];
-    sc.lines.forEach(l => {
+    (sc.hookClip ? [sc.hookClip, ...sc.lines] : sc.lines).forEach(l => {
       const s = Sources.list[l.src - 1];
       if (!s) errs.push(`Ligne ${l.lineNo} : la vidéo [${l.src}] n'est pas importée.`);
       else if (s.info && !s.info.ok) errs.push(`Ligne ${l.lineNo} : la vidéo [${l.src}] est illisible.`);

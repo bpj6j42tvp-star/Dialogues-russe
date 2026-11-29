@@ -67,6 +67,9 @@ Le script d'exemple de la page Archives est calé sur deux actualités Universal
 
 1. [1] « The Cuban Crisis », 25 octobre 1962 (6 min, 35 Mo) : https://archive.org/details/1962-10-25_The_Cuban_Crisis
 2. [2] « The Red Threat. President Orders Cuban Blockade », 22 octobre 1962 (3 min, 18 Mo) : https://archive.org/details/1962-10-22_The_Red_Threat
+3. [3] Décollage d'un U-2 et photos de reconnaissance annotées (US Air Force, CC0), extrait prêt à l'emploi dans ce dépôt : `exemples/u2-usaf-1962-cc0.mp4` (3,5 Mo). Sur ton site : `…/exemples/u2-usaf-1962-cc0.mp4`, puis Partager → Enregistrer dans Fichiers. Sources détaillées : `exemples/SOURCES.md`.
+
+Syntaxes en plus : `HOOK: [3] 00:11.6-00:18.5 | texte` donne à l'accroche son propre extrait ; `MOT: раке́та | rakiéta — la fusée` ajoute un mot russe sur l'écran de fin (voyelle accentuée en rouge). Cadrage au choix : fond flou gaussien, fond uni sombre ou recadrage zoomé.
 
 
 Les sous-titres « mot par mot » sont minutés au prorata de la longueur des mots (ni Azure en REST ni l'enregistrement ne donnent le minutage exact de chaque mot).
