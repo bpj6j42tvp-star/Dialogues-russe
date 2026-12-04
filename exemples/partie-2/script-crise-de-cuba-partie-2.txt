@@ -1,0 +1,19 @@
+TITRE: Crise de Cuba — Partie 2
+HOOK: [1] 00:47.4-00:57 | Le 27 octobre 1962, un officier soviétique refuse de lancer une torpille nucléaire.
+SOURCE: Universal Newsreel, U.S. Air Force, U.S. Navy, JFK Library, 1961-1962 (Internet Archive, Wikimedia Commons) · domaine public
+# [1] cuba-1962-10-25.mp4 · [2] usaf-crise-1962-cc0.mp4 · [3] vienne-1961-usia.mp4 · [4] b59-usnavy-1962.mp4 · [5] rfk-jfk-1962.mp4 · [6] hotline-maison-blanche.mp4
+[1] 00:57.3-01:04.3 | Personne ne le saura avant quarante ans.
+[2] 01:16.2-01:23.5 | Trois jours plus tôt, le 24 octobre, le blocus américain entre en vigueur. Les navires soviétiques approchent… puis s'arrêtent et font demi-tour.
+[3] 00:02-00:14 | Le 26, Khrouchtchev écrit à Kennedy : il retirera ses missiles si les États-Unis promettent de ne jamais envahir Cuba.
+[2] 00:33.3-00:47 | Mais le 27, une seconde lettre exige plus : le retrait des missiles américains installés en Turquie.
+[2] 00:00-00:07.8 | Le même jour, un avion espion U-2 est abattu au-dessus de Cuba. Son pilote, Rudolf Anderson, est tué.
+[4] 00:00-00:14 | Sous la mer, le sous-marin soviétique B-59, traqué par la marine américaine, croit la guerre commencée. Deux officiers veulent tirer. Vassili Arkhipov dit non.
+[5] 00:00-00:14 | Le soir même, Robert Kennedy rencontre en secret l'ambassadeur soviétique. Le marché : les missiles de Cuba contre ceux de Turquie… en silence.
+[2] 01:37.3-01:52 | Le 28 octobre, Radio Moscou l'annonce : les missiles quittent Cuba. Le monde respire.
+[6] 00:00-00:12 | Un an plus tard, une ligne directe relie le Kremlin et la Maison-Blanche. On la surnommera le téléphone rouge.
+FIN_TITRE: Crise de Cuba — Partie 2/2
+MOT: МИР | mir — la paix · le monde
+VOIX_FIN: En russe, un seul mot veut dire à la fois la paix et le monde : мир.
+QUESTION: Toi, tu aurais tiré ou pas ?
+MENTION: Défi Parler russe en 31 jours : la série est sur mon profil.
+PRONONCER: Arkhipov = Arkhipof ; мир = mir

@@ -72,6 +72,8 @@ Le script d'exemple de la page Archives est calé sur deux actualités Universal
 Syntaxes en plus : `HOOK: [3] 00:11.6-00:18.5 | texte` donne à l'accroche son propre extrait ; `MOT: раке́та | rakiéta — la fusée` ajoute un mot russe sur l'écran de fin (voyelle accentuée en rouge). Cadrage au choix : fond flou gaussien, fond uni sombre ou recadrage zoomé.
 
 
+Épisode suivant prêt à monter : `exemples/partie-2/` (6 vidéos, script, crédits dans `exemples/SOURCES.md`). Nouvelles syntaxes : `PRONONCER:`, et la carte de fin « grand mot » sans SUITE (`FIN_TITRE:`, `VOIX_FIN:`, `MENTION:`, `MOT:`).
+
 Les sous-titres « mot par mot » sont minutés au prorata de la longueur des mots (ni Azure en REST ni l'enregistrement ne donnent le minutage exact de chaque mot).
 
 ## Choix techniques

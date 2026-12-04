@@ -106,7 +106,7 @@
   <section class="card">
     <h2><span class="n">3</span>Script</h2>
     <textarea id="script" spellcheck="true" style="min-height:300px"></textarea>
-    <p class="hint">Format : <b>TITRE:</b> · <b>HOOK:</b> · <b>SOURCE:</b> · une ligne par extrait <b>[n] mm:ss-mm:ss | phrase</b> · <b>SUITE:</b> · <b>QUESTION:</b> · <b>MOT:</b> (mot russe de l'écran de fin, ex. « MOT: раке́та | rakiéta — la fusée »). Le HOOK peut avoir son propre extrait : « HOOK: [3] 00:11.6-00:18.5 | texte ». Lignes commençant par # = commentaires.</p>
+    <p class="hint">Format : <b>TITRE:</b> · <b>HOOK:</b> · <b>SOURCE:</b> · une ligne par extrait <b>[n] mm:ss-mm:ss | phrase</b> · <b>SUITE:</b> · <b>QUESTION:</b> · <b>MOT:</b> (mot russe de l'écran de fin, ex. « MOT: раке́та | rakiéta — la fusée »). Sans SUITE, la fin devient une carte « grand mot » : <b>FIN_TITRE:</b>, <b>VOIX_FIN:</b> (phrase lue sur la carte), <b>MENTION:</b>. <b>PRONONCER: Arkhipov = Arkhipof ; мир = mir</b> corrige ce que lit la voix Azure sans changer les sous-titres. Le HOOK peut avoir son propre extrait : « HOOK: [3] 00:11.6-00:18.5 | texte ». Lignes commençant par # = commentaires.</p>
     <div class="btns" style="margin-top:6px"><button id="btnExample" class="small" type="button">Recharger le script d'exemple « Crise de Cuba — Partie 1 »</button></div>
     <div id="scriptInfo" class="lines-info"></div>
   </section>
@@ -244,14 +244,18 @@ MOT: раке́та | rakiéta — la fusée`,
   // typographie française : « ? ! : ; » et guillemets ne restent jamais seuls en début de ligne
   nbsp(t) { return t.replace(/ +([?!:;»])/g, '\u00A0$1').replace(/« +/g, '«\u00A0'); },
   parse(src) {
-    const out = { title: '', hook: '', hookClip: null, source: '', suite: '', question: '', word: null, lines: [], errors: [], warnings: [] };
-    const keys = { TITRE: 'title', HOOK: 'hook', SOURCE: 'source', SUITE: 'suite', QUESTION: 'question' };
+    const out = { title: '', hook: '', hookClip: null, source: '', suite: '', question: '', word: null, endTitle: '', endVoice: '', mention: '', pron: [],
+      lines: [], errors: [], warnings: [] };
+    const keys = { TITRE: 'title', HOOK: 'hook', SOURCE: 'source', SUITE: 'suite', QUESTION: 'question', FIN_TITRE: 'endTitle', VOIX_FIN: 'endVoice', MENTION: 'mention' };
     (src || '').split(/\r?\n/).forEach((raw, i) => {
       const s = raw.trim(); if (!s || s.startsWith('#')) return;
       // MOT: раке́та | rakiéta — la fusée  (mot russe de l'écran de fin, accent aigu = voyelle en rouge)
       const w = s.match(/^MOT\s*:\s*([^|]+?)\s*(?:\|\s*(.+))?$/i);
       if (w) { out.word = { rich: Stress.parse(w[1]), gloss: (w[2] || '').trim() }; return; }
-      const k = s.match(/^(TITRE|HOOK|SOURCE|SUITE|QUESTION)\s*:\s*(.*)$/i);
+      // PRONONCER: Arkhipov = Arkhipof ; мир = mir   (texte lu par la voix Azure, sous-titres inchangés)
+      const pr = s.match(/^PRONONCER\s*:\s*(.+)$/i);
+      if (pr) { pr[1].split(';').forEach(x => { const [a, b] = x.split('=').map(y => (y || '').trim()); if (a && b) out.pron.push([a, b]); }); return; }
+      const k = s.match(/^(FIN_TITRE|VOIX_FIN|MENTION|TITRE|HOOK|SOURCE|SUITE|QUESTION)\s*:\s*(.*)$/i);
       if (k) {
         const key = keys[k[1].toUpperCase()];
         if (key === 'hook' && /^\[/.test(k[2].trim())) {   // HOOK: [3] 00:11.6-00:18.5 | texte  → l'accroche a son propre extrait
@@ -263,6 +267,8 @@ MOT: раке́та | rakiéta — la fusée`,
       const c = this.clip(s, i, out.errors);
       if (c) out.lines.push(c);
     });
+    // ce que la voix Azure lit réellement (remplacements de PRONONCER)
+    out.speak = t => out.pron.reduce((acc, [a, b]) => acc.split(a).join(b), t);
     if (!out.lines.length) out.errors.push('Aucune ligne d\'extrait : ajoute au moins « [1] 00:12-00:20 | phrase ».');
     if (!out.hook) out.warnings.push('Pas de HOOK : la vidéo commencera directement par la narration.');
     if (!out.source) out.warnings.push('Pas de SOURCE : pense à citer l\'origine des archives.');
@@ -373,7 +379,7 @@ const Narration = {
     const it = [];
     if (script.hook && readHook) it.push({ kind: 'hook', tag: 'HOOK', text: script.hook });
     script.lines.forEach((l, i) => it.push({ kind: 'line', tag: `PHRASE ${i + 1} · [${l.src}] ${fmtTime(l.start)}–${fmtTime(l.end)}`, text: l.text, line: i }));
-    const fin = [script.suite, script.question].filter(Boolean).join(' ');
+    const fin = script.endVoice || [script.suite, script.question].filter(Boolean).join(' ');
     if (fin && readEnd) it.push({ kind: 'end', tag: 'FIN', text: fin });
     return it;
   },
@@ -383,7 +389,7 @@ const Narration = {
     return samples;
   },
   // Retourne [{ samples, dur, origin: 'voix'|'azure' }] dans l'ordre des éléments
-  async build(items, { mode, creds, voice, rate, engine = 'auto', onStatus }) {
+  async build(items, { mode, creds, voice, rate, engine = 'auto', onStatus, speak = t => t }) {
     const out = [], missing = [];
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
@@ -394,7 +400,7 @@ const Narration = {
       else {
         AzureTTS.checkCreds(creds);
         onStatus && onStatus(`Voix Azure ${i + 1}/${items.length} : « ${it.text.slice(0, 40)} »`);
-        buf = (await AzureTTS.synthesize(creds, { text: it.text, voice, lang: 'fr-FR', rate }, { engine,
+        buf = (await AzureTTS.synthesize(creds, { text: speak(it.text), voice, lang: 'fr-FR', rate }, { engine,
           onWait: s => onStatus && onStatus(`Limite gratuite d'Azure (20 requêtes/min) : pause de ${s} s…`) })).buf;
         origin = 'azure';
       }
@@ -436,7 +442,7 @@ const Subtitles = {
 
 /* ---------- Timeline ---------- */
 const ArchiveTimeline = {
-  HOOK_MIN: 2.0, PRE: 0.12, POST: 0.35, END_MIN: 3.5, MIN_SPEED: 0.8, END_PRE: 0.3,
+  HOOK_MIN: 2.0, PRE: 0.12, POST: 0.35, END_MIN: 4.0, MIN_SPEED: 0.8, END_PRE: 0.3,
   // voices : sortie de Narration.build, alignée sur items ; null = aperçu sans audio (durées estimées)
   build(script, items, voices, settings, sampleRate) {
     const est = it => ({ samples: null, dur: 0.6 + it.text.length * 0.062 });
@@ -444,9 +450,10 @@ const ArchiveTimeline = {
     const byKind = k => items.findIndex(it => it.kind === k);
     const ih = byKind('hook'), ie = byKind('end');
     const hookVoice = ih >= 0 ? v[ih] : null;
-    const hookDur = script.hook ? Math.max(this.HOOK_MIN, hookVoice ? this.PRE + hookVoice.dur + 0.25 : 0) : 0;
+    // la voix de l'accroche démarre à 0,0 s (première image)
+    const hookDur = script.hook ? Math.max(this.HOOK_MIN, hookVoice ? hookVoice.dur + 0.25 : 0) : 0;
     const narr = [];
-    if (hookVoice) narr.push({ ...hookVoice, start: this.PRE, end: this.PRE + hookVoice.dur, text: script.hook, kind: 'hook' });
+    if (hookVoice) narr.push({ ...hookVoice, start: 0, end: hookVoice.dur, text: script.hook, kind: 'hook' });
     let t = 0;
     const segs = [];
     if (script.hookClip && hookDur > 0) {   // accroche sur son propre extrait (ex. photo de reconnaissance)
@@ -676,7 +683,7 @@ class ArchiveRenderer extends VideoRenderer {
     // accroche : visible dès la première image, en gros
     if (this.hook && t < tl.hookEnd) {
       const A = 1 - clamp01((t - (tl.hookEnd - 0.25)) / 0.25);
-      g.globalAlpha = A; g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(0, 0, W, H);
+      g.globalAlpha = A; g.fillStyle = 'rgba(0,0,0,0.32)'; g.fillRect(0, 0, W, H);   // léger voile : l'image reste lisible
       const lh = this.hook.size * 1.12, h0 = this.hook.lines.length * lh;
       this.hook.lines.forEach((l, i) => this.outlined(l, W / 2, 900 - h0 / 2 + lh * (i + 1) - lh * 0.22, this.hook.size, `800 ${this.hook.size}px ${F_DISPLAY}`));
       g.globalAlpha = 1;
@@ -688,13 +695,26 @@ class ArchiveRenderer extends VideoRenderer {
       }
     }
     // bandeau source (discret)
-    if (sc.source) { g.globalAlpha = 0.75; g.save(); g.shadowColor = 'rgba(0,0,0,0.9)'; g.shadowBlur = 8;
-      this.mono('Source : ' + sc.source, W / 2, H - SAFE.bottom - 6, { align: 'center', color: '#ffffff', size: 20, spacing: 2 }); g.restore(); g.globalAlpha = 1; }
+    if (sc.source) {   // une ligne si possible, sinon deux (coupure près du milieu, après une virgule ou avant une parenthèse)
+      g.globalAlpha = 0.8; g.save(); g.shadowColor = 'rgba(0,0,0,0.9)'; g.shadowBlur = 8;
+      const txt = 'Source : ' + sc.source, maxW = W - 2 * SAFE.side, o = { align: 'center', color: '#ffffff', size: 20, spacing: 2, maxW: 4000 };
+      g.font = `500 20px ${F_MONO}`;
+      if (g.measureText(txt.toUpperCase()).width + 2 * txt.length <= maxW) this.mono(txt, W / 2, H - SAFE.bottom - 6, o);
+      else {
+        const cuts = [...txt.matchAll(/, | \(| · /g)].map(m => m.index + (m[0] === ' (' ? 0 : m[0].length - 1));
+        const mid = txt.length / 2, at = cuts.length ? cuts.reduce((a, b) => Math.abs(b - mid) < Math.abs(a - mid) ? b : a) : Math.round(mid);
+        this.mono(txt.slice(0, at).trim(), W / 2, H - SAFE.bottom - 36, { ...o, maxW });
+        this.mono(txt.slice(at).trim(), W / 2, H - SAFE.bottom - 6, { ...o, maxW });
+      }
+      g.restore(); g.globalAlpha = 1;
+    }
   }
 
   // Écran de fin (charte crème) : SUITE + mention + QUESTION, visible dès la 1re image.
   drawEnd(t) {
-    const g = this.g, sc = this.s.timeline.script, st = this.s.settings, L = SAFE.side, R = W - SAFE.side;
+    const sc0 = this.s.timeline.script;
+    if (!sc0.suite && sc0.word) return this.drawEndWord(t);
+    const g = this.g, sc = sc0, st = this.s.settings, L = SAFE.side, R = W - SAFE.side;
     g.globalAlpha = 1; g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
     if (sc.title) this.mono(sc.title, L, SAFE.top + 26, { color: C.accent });
     this.rule(L, R, SAFE.top + 60);
@@ -727,6 +747,34 @@ class ArchiveRenderer extends VideoRenderer {
     void blocks;
   }
 }
+
+/* Carte de fin « grand mot » (sans SUITE) : titre rouge, mot russe très grand, sens, question, mention. */
+ArchiveRenderer.prototype.drawEndWord = function (t) {
+  const g = this.g, sc = this.s.timeline.script, st = this.s.settings, L = SAFE.side, R = W - SAFE.side;
+  g.globalAlpha = 1; g.fillStyle = C.bg; g.fillRect(0, 0, W, H); g.textBaseline = 'alphabetic';
+  this.mono(sc.endTitle || sc.title || '', W / 2, SAFE.top + 40, { align: 'center', color: C.accent, size: 30 });
+  this.rule(L, R, SAFE.top + 80);
+  // mot : la plus grande taille possible (≤ 300 px) sur 900 px
+  g.font = `800 100px ${F_DISPLAY}`;
+  let size = Math.min(300, Math.floor(100 * (R - L) / Math.max(1, g.measureText(sc.word.rich.text).width)));
+  let y = 640 + size * 0.72;
+  g.font = `800 ${size}px ${F_DISPLAY}`;
+  this.drawRich({ s: sc.word.rich.text, start: 0 }, sc.word.rich.marks, W / 2, y, C.text, 'center');
+  if (sc.word.gloss) this.mono(sc.word.gloss, W / 2, y + 90, { align: 'center', color: C.muted, size: 34 });
+  y += 160; this.rule(W / 2 - 40, W / 2 + 40, y, C.accent, 4); y += 30;
+  if (this.question) {
+    const lh = this.question.size * 1.25; g.font = `500 ${this.question.size}px ${F_SERIF}`; g.fillStyle = C.text; g.textAlign = 'center';
+    this.question.lines.forEach((l, i) => g.fillText(l, W / 2, y + lh * (i + 1) - lh * 0.22));
+  }
+  const mention = sc.mention || st.endMention;
+  if (mention) {
+    const f = this.fit(mention, sz => `500 ${sz}px ${F_SERIF}`, R - L, 32, 24, 2), lh = f.size * 1.3;
+    g.font = `500 ${f.size}px ${F_SERIF}`; g.fillStyle = C.muted; g.textAlign = 'center';
+    f.lines.forEach((l, i) => g.fillText(l, W / 2, H - SAFE.bottom - 90 - (f.lines.length - 1 - i) * lh));
+  }
+  this.rule(L, R, H - SAFE.bottom - 60);
+  if (st.handle) this.mono(st.handle, L, H - SAFE.bottom - 4, { color: C.muted });
+};
 
 /* ---------- Export : images exactes de l'archive (décodage à la demande) ---------- */
 class ExportFrames {
@@ -1037,7 +1085,7 @@ const UI = {
       if (this.project && this.project.sig === sig) { this.status('mainStatus', '✓ Son déjà prêt.', 'ok'); return this.project; }
       this.busy(true); this.stopPlay();
       const items = Narration.items(sc, st);
-      const voices = await Narration.build(items, { mode: st.narrMode, creds: this.creds(), voice: st.voice, rate: st.rate,
+      const voices = await Narration.build(items, { mode: st.narrMode, creds: this.creds(), voice: st.voice, rate: st.rate, speak: sc.speak,
         onStatus: m => this.status('mainStatus', m) });
       const sr = AudioEngine.get().sampleRate;
       const tl = ArchiveTimeline.build(sc, items, voices, st, sr);
